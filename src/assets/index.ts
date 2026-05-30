@@ -48,6 +48,11 @@ export const VEYRA_LOGO: AssetSource = require('./images/veyra_logo.png');
 // ── Sound effects (add files under src/assets/sounds/) ───────────────────────
 // Tip: replace null with require('./sounds/<file>.mp3') once you add files.
 export const SFX: Record<string, AssetSource | null> = {
+  bg_music: require('./sounds/bg-music.mp3'),
+  claw_down: require('./sounds/clawDown.mp3'),
+  claw_open: require('./sounds/ClawOpen.mp3'),
+  win: require('./sounds/win.mp3'),
+
   claw_drop: null,
   claw_flutter: null,
   claw_rise: null,

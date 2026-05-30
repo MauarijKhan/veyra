@@ -20,6 +20,7 @@ import React, {
 } from 'react';
 import {
   View, StyleSheet, Animated, Easing, Dimensions, PanResponder, Image,
+  type ImageSourcePropType,
 } from 'react-native';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -29,7 +30,7 @@ import Svg, {
 } from 'react-native-svg';
 import { BAG_IMAGES } from '../assets';
 import { COLORS, GAME_CONFIG } from '../utils/theme';
-import { playSfx } from '../utils/audio';
+import { playLoopSfx, stopSfx } from '../utils/audio';
 
 const { width: W, height: H } = Dimensions.get('window');
 
@@ -246,6 +247,16 @@ const ClawMachine = forwardRef<ClawRef, Props>(
   const run = (anim: Animated.CompositeAnimation) =>
     new Promise<void>(resolve => anim.start(() => resolve()));
 
+  const runWithSfx = async (sfxNames: Array<'claw_down' | 'claw_open'>, anim: Animated.CompositeAnimation) => {
+    const uniqueNames = Array.from(new Set(sfxNames));
+    await Promise.all(uniqueNames.map(name => playLoopSfx(name)));
+    try {
+      await run(anim);
+    } finally {
+      await Promise.all(uniqueNames.map(name => stopSfx(name)));
+    }
+  };
+
   const flutter = () => Animated.sequence([
     Animated.timing(cageOpen, { toValue: 0.50, duration: 200, useNativeDriver: false }),
     Animated.timing(cageOpen, { toValue: 0.95, duration: 220, useNativeDriver: false }),
@@ -282,35 +293,32 @@ const ClawMachine = forwardRef<ClawRef, Props>(
     const sweepR = Math.min(W - CLAW_HALF - 10, W * 0.92);
 
     // 1. Preview
-    await run(Animated.sequence([
+    await runWithSfx(['claw_open'], Animated.sequence([
       Animated.timing(cageOpen, { toValue: 1,    duration: 420, useNativeDriver: false }),
       Animated.timing(cageOpen, { toValue: 0.15, duration: 220, useNativeDriver: false }),
     ]));
 
     // 2. Drop 1
     sync('dropping');
-    playSfx('claw_drop');
-    await run(Animated.parallel([
+    await runWithSfx(['claw_down', 'claw_open'], Animated.parallel([
       Animated.timing(armH,     { toValue: tArmH1, duration: DROP, useNativeDriver: false }),
       Animated.timing(cageOpen, { toValue: 1,       duration: 700, useNativeDriver: false }),
     ]));
 
     // 3. Grab 1 — close once while inside the pile, then snap shut
     sync('grabbing');
-    playSfx('claw_flutter');
-    await run(Animated.sequence([
+    await runWithSfx(['claw_open'], Animated.sequence([
       Animated.timing(cageOpen, { toValue: 0.15, duration: 220, useNativeDriver: false }),
     ]));
     await run(Animated.delay(120));
 
     // 4. RISE 1 — only lift to just above pile top, NOT all the way up
     sync('rising');
-    playSfx('claw_rise');
-    await run(riseToHeight(ARM_PARTIAL_H, 1));
+    await runWithSfx(['claw_down'], riseToHeight(ARM_PARTIAL_H, 1));
 
     // 5. Release — open claw, bag1 falls back into pile
     sync('releasing');
-    await run(Animated.parallel([
+    await runWithSfx(['claw_open'], Animated.parallel([
       Animated.timing(cageOpen, { toValue: 1, duration: 320, useNativeDriver: false }),
       Animated.timing(swing,    { toValue: 0, duration: 320, useNativeDriver: false }),
     ]));
@@ -345,7 +353,7 @@ const ClawMachine = forwardRef<ClawRef, Props>(
 
     // 6. Sweep left → right
     sync('sweeping');
-    await run(Animated.parallel([
+    await runWithSfx(['claw_open'], Animated.parallel([
       Animated.sequence([
         Animated.timing(clawCX, { toValue: sweepL, duration: 500, useNativeDriver: false }),
         Animated.timing(clawCX, { toValue: sweepR, duration: 700, useNativeDriver: false }),
@@ -358,28 +366,28 @@ const ClawMachine = forwardRef<ClawRef, Props>(
     await run(Animated.timing(swing, { toValue: 0, duration: 250, useNativeDriver: false }));
 
     // 7. Slide to bag2
-    await run(Animated.timing(clawCX, { toValue: tCX2, duration: 400, useNativeDriver: false }));
+    await runWithSfx(['claw_open'], Animated.timing(clawCX, { toValue: tCX2, duration: 400, useNativeDriver: false }));
 
     // 8. Drop 2
     sync('dropping2');
-    playSfx('claw_drop');
-    await run(Animated.timing(armH, { toValue: tArmH2, duration: DROP, useNativeDriver: false }));
+    await runWithSfx(['claw_down'], Animated.timing(armH, { toValue: tArmH2, duration: DROP, useNativeDriver: false }));
 
     // 9. Grab 2 — close once while inside the pile
     sync('grabbing2');
-    playSfx('claw_flutter');
-    await run(Animated.sequence([
+    await runWithSfx(['claw_open'], Animated.sequence([
       Animated.timing(cageOpen, { toValue: 0.15, duration: 220, useNativeDriver: false }),
     ]));
     await run(Animated.delay(120));
 
     // 10. Rise 2 — all the way up with the winning bag
     sync('rising2');
-    playSfx('claw_rise');
-    await run(riseToHeight(ARM_MIN_H, 3));
+    await runWithSfx(['claw_down'], riseToHeight(ARM_MIN_H, 3));
 
     // 11. Done
     sync('done');
+    await runWithSfx(['claw_open'], Animated.timing(clawCX, { toValue: W / 2, duration: 520, useNativeDriver: false }));
+    rawCX.current = W / 2;
+    clawCXjs.current = W / 2;
     onGrabComplete(BAG_LAYOUT[targetBagId2].imgIndex);
 
   }, [armH, clawCX, cageOpen, swing, disp, sync, selectedBagIndex, targetBagId, targetBagId2, grabbedDisplayId1, onGrabComplete]);
@@ -512,7 +520,7 @@ const ClawMachine = forwardRef<ClawRef, Props>(
 
 // ── BagDepthShade ─────────────────────────────────────────────────────────────
 interface ShadeProps {
-  source: number; width: number; height: number;
+  source: ImageSourcePropType; width: number; height: number;
   shadowOpacity: number; highlightOpacity: number; darkenOpacity: number;
 }
 function BagDepthShade({ source, width: w, height: h, shadowOpacity, highlightOpacity, darkenOpacity }: ShadeProps) {
@@ -595,7 +603,7 @@ function ClawHead({ cageOpen, layer = 'all' }: { cageOpen: Animated.Value; layer
   const tipRxI = cx+xSpread*bi, tipYI = pivotY+bladeLen*0.90;
   return (
     <Svg width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`}
-      style={{ marginTop: -2, overflow: 'visible' }} overflow="visible">
+      style={{ marginTop: -2, overflow: 'visible' }}>
       <Defs>
         <SvgLinearGradient id="clawHub" x1="0" y1="0" x2="1" y2="0">
           <Stop offset="0%" stopColor="#707078"/><Stop offset="35%" stopColor="#C8C6D4"/>

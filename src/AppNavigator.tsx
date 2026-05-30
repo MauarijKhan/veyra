@@ -1,6 +1,7 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { COLORS } from './utils/theme';
+import { initAudio, playLoopSfx, stopSfx } from './utils/audio';
 
 import IdleScreen        from './screens/IdleScreen';
 import TapToBeginScreen  from './screens/TapToBeginScreen';
@@ -20,6 +21,28 @@ export default function AppNavigator() {
   const [rewardData, setRewardData] = useState<RewardData | null>(null);
 
   const go = useCallback((s: Screen) => setScreen(s), []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const syncAudio = async () => {
+      await initAudio();
+      if (cancelled) return;
+
+      if (screen === 'idle') {
+        await stopSfx('bg_music');
+        return;
+      }
+
+      await playLoopSfx('bg_music');
+    };
+
+    void syncAudio();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [screen]);
 
   return (
     <View style={styles.root}>

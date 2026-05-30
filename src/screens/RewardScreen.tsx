@@ -65,14 +65,13 @@ export default function RewardScreen({ reward, userName, onContinue }: Props) {
 
     const capsuleAt = FADE + BAG_SPRING + DELAY_1;
     const paperUnfurlAt = capsuleAt + CAPSULE + RETURN + BAG_LOWER + PAPER_PEEK;
-    const confettiAt = paperUnfurlAt + TIMING.slow + TIMING.normal;
 
     const timeouts: ReturnType<typeof setTimeout>[] = [];
     timeouts.push(setTimeout(() => playSfx('capsule_pop'), capsuleAt));
     timeouts.push(setTimeout(() => setBurstKey(key => key + 1), capsuleAt + 40));
     timeouts.push(setTimeout(() => playSfx('paper_unfurl'), paperUnfurlAt));
     if (reward.isWin) {
-      timeouts.push(setTimeout(() => playSfx('win_confetti'), confettiAt));
+      timeouts.push(setTimeout(() => playSfx('win'), 0));
     }
 
     Animated.sequence([
