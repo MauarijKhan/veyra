@@ -187,6 +187,8 @@ const ClawMachine = forwardRef<ClawRef, Props>(
     BAG_LAYOUT.map(() => ({ x: new Animated.Value(0), y: new Animated.Value(0), z: new Animated.Value(0) })),
   ).current;
 
+  const pushFrameRef = useRef<number | null>(null);
+
   const pushBags = useCallback(() => {
     const tx = clawCXjs.current;
     const ty = armHjs.current + CLAW_SVG_H * 0.85;
@@ -210,19 +212,34 @@ const ClawMachine = forwardRef<ClawRef, Props>(
     });
   }, [disp, targetBagId, targetBagId2]);
 
+  const schedulePushBags = useCallback(() => {
+    if (pushFrameRef.current != null) return;
+    pushFrameRef.current = requestAnimationFrame(() => {
+      pushFrameRef.current = null;
+      pushBags();
+    });
+  }, [pushBags]);
+
   useEffect(() => {
-    const a = clawCX.addListener(({ value }) => { clawCXjs.current = value; pushBags(); });
+    const a = clawCX.addListener(({ value }) => { clawCXjs.current = value; schedulePushBags(); });
     const b = armH.addListener(({ value }) => {
-      armHjs.current = value; pushBags();
+      armHjs.current = value; schedulePushBags();
       const nextAbove = value <= PILE_TOP - 10;
       if (nextAbove !== frontClawAboveBagsRef.current) {
         frontClawAboveBagsRef.current = nextAbove;
         setFrontClawAboveBags(nextAbove);
       }
     });
-    const c = cageOpen.addListener(({ value }) => { jawOpenJs.current = value; pushBags(); });
-    return () => { clawCX.removeListener(a); armH.removeListener(b); cageOpen.removeListener(c); };
-  }, [pushBags]);
+    const c = cageOpen.addListener(({ value }) => { jawOpenJs.current = value; schedulePushBags(); });
+    schedulePushBags();
+    return () => {
+      clawCX.removeListener(a); armH.removeListener(b); cageOpen.removeListener(c);
+      if (pushFrameRef.current != null) {
+        cancelAnimationFrame(pushFrameRef.current);
+        pushFrameRef.current = null;
+      }
+    };
+  }, [schedulePushBags]);
 
   const dropRef = useRef<() => void>(() => {});
 
@@ -256,8 +273,6 @@ const ClawMachine = forwardRef<ClawRef, Props>(
     if (phaseRef.current !== 'ready') return;
 
     const DROP   = GAME_CONFIG.clawDropDuration;
-    const SEARCH = GAME_CONFIG.clawSearchDuration;
-
     const tBag1  = BAG_LAYOUT[targetBagId];
     const tArmH1 = Math.min(tBag1.baseY - CLAW_SVG_H * 0.55, ARM_MAX_H);
     const tBag2  = BAG_LAYOUT[targetBagId2];
